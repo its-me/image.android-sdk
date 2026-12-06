@@ -9,7 +9,9 @@ ENV ANDROID_SDK_ROOT=$ANDROID_HOME \
     PATH=${PATH}:${ANDROID_HOME}/platform-tools:${ANDROID_HOME}/emulator
 
 # https://developer.android.com/tools/agents/android-cli/download
-ARG ANDROID_CLI_VERSION=1.0.16261425
+# Google only serves the latest Android CLI, so this pins nothing: the build
+# fails if `android update` leaves a different version. Set it empty to skip.
+ARG ANDROID_CLI_VERSION=1.1.17123800
 ENV ANDROID_CLI_VERSION=${ANDROID_CLI_VERSION}
 
 RUN set -o xtrace \
@@ -49,14 +51,8 @@ RUN set -o xtrace \
     && sh -c 'echo "en_US.UTF-8 UTF-8" > /etc/locale.gen' \
     && locale-gen \
     && update-locale LANG=en_US.UTF-8 \
-    && install -d -m 0755 /etc/apt/keyrings \
-    && curl -fsSL https://dl.google.com/linux/linux_signing_key.pub -o /etc/apt/keyrings/google.asc \
-    && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/google.asc] http://dl.google.com/android/cli/latest/debian/ stable main" > /etc/apt/sources.list.d/android-cli.list \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends android-cli=${ANDROID_CLI_VERSION} \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p ${ANDROID_HOME} \
-    && android sdk install platform-tools \
     && echo '%sudo ALL=(ALL) NOPASSWD:ALL' >> /etc/sudoers \
     && printf '#!/bin/bash\n\
 # Wait for Android emulator to finish booting\n\
@@ -83,6 +79,26 @@ echo "Emulator is ready"\n\
     && chown -R android-sdk:android-sdk ${ANDROID_HOME} \
     && mkdir -p /opt/android-sdk/.android \
     && touch /opt/android-sdk/.android/repositories.cfg \
-    && chown -R android-sdk:android-sdk /opt/android-sdk/.android
+    && chown -R android-sdk:android-sdk /opt/android-sdk/.android \
+    && case "$(uname -m)" in \
+        x86_64) cli_os=linux_x86_64 ;; \
+        aarch64) cli_os=linux_arm64 ;; \
+        *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;; \
+       esac \
+    && curl -fsSL --retry 5 --retry-all-errors "https://dl.google.com/android/cli/latest/${cli_os}/android" -o /usr/local/bin/android \
+    && chmod 0755 /usr/local/bin/android \
+    && chown android-sdk:android-sdk /usr/local/bin/android
 
 USER android-sdk
+
+# The launcher is owned by android-sdk, so `android update` can replace it in
+# place, both here and in containers built from this image.
+RUN set -o xtrace \
+    && ANDROID_CLI_FRESH_INSTALL=1 android --no-metrics \
+    && android --no-metrics update \
+    && installed="$(android --version)" \
+    && if [ -n "${ANDROID_CLI_VERSION}" ] && [ "${installed}" != "${ANDROID_CLI_VERSION}" ]; then \
+        echo "Expected Android CLI ${ANDROID_CLI_VERSION}, got ${installed}" >&2; exit 1; \
+       fi \
+    && android --no-metrics sdk install platform-tools \
+    && rm -rf "${HOME}/.cache"

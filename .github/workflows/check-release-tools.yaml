@@ -17,14 +17,15 @@ jobs:
       # moves this tier's floating tags unconditionally, so backfilling
       # older versions would point them backwards. The Release workflow
       # creates the repository tag once it succeeds, so a failed release is
-      # retried on the next run.
+      # retried on the next run. The version comes from the METADATA file
+      # that `android update` checks, the same channel the image installs.
       - name: Dispatch new release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          latest=$(curl -fsS 'http://dl.google.com/android/cli/latest/debian/dists/stable/main/binary-amd64/Packages' | grep -oP '^Version: \K.*')
+          latest=$(curl -fsS --retry 3 'https://dl.google.com/android/cli/latest/linux_x86_64/METADATA' | grep -oP '^version=\K[0-9][0-9A-Za-z.-]*$' || true)
           if [ -z "$latest" ]; then
             echo "::error::Could not determine the latest upstream version"
             exit 1
