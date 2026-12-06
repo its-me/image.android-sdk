@@ -11,9 +11,11 @@ Docker base images for Flutter CI pipelines, providing the Android SDK layer tha
 
 Installs OpenJDK 21, the [Android CLI](https://developer.android.com/tools/agents/android-cli) (`android`, replacing the deprecated `sdkmanager`) plus `adb` and other platform tools, and supporting system packages (Ruby, `build-essential`, `curl`, `git`, etc.). Provides the `android-wait-for-emulator` helper script. All subsequent images build on top of this one.
 
+The CLI is Google's standalone launcher at `/usr/local/bin/android`, not the apt package. The build runs `android update` and fails unless the result matches the requested version. The launcher belongs to the `android-sdk` user, so containers can also run `android update` themselves to get a newer CLI without a new image.
+
 | Tag | Example | Meaning |
 |-----|---------|---------|
-| `tools-<version>` | `tools-1.0.16261425` | Exact Android CLI version |
+| `tools-<version>` | `tools-1.1.17123800` | Exact Android CLI version |
 | `tools` | `tools` | Latest release of Android CLI |
 
 ---
@@ -97,7 +99,7 @@ Each image family has a daily check workflow that queries a Google-hosted packag
 
 | Workflow | Schedule (UTC) | Watches |
 |----------|---------------|---------|
-| `tools: check release` | 00:00 daily | [Android CLI apt `Packages` index](http://dl.google.com/android/cli/latest/debian/dists/stable/main/binary-amd64/Packages) |
+| `tools: check release` | 00:00 daily | [Android CLI `METADATA`](https://dl.google.com/android/cli/latest/linux_x86_64/METADATA) (the file `android update` checks) |
 | `build-tools: check release` | 01:00 daily | [Android SDK repository XML](https://dl.google.com/android/repository/repository2-3.xml): `build-tools;<version>` |
 | `platform: check release` | 02:00 daily | [Android SDK repository XML](https://dl.google.com/android/repository/repository2-3.xml): `platforms;android-<version>` |
 

@@ -7,11 +7,11 @@ Source: https://github.com/its-me/image.android-sdk
 
 ### tools
 
-Base image. Installs OpenJDK 21, the Android CLI (android, replacing the deprecated sdkmanager) plus adb and other platform tools, and the system packages typically needed for Flutter CI (build-essential, curl, git, and others). Includes the android-wait-for-emulator helper script.
+Base image. Installs OpenJDK 21, the Android CLI (android, replacing the deprecated sdkmanager; update it in place with `android update`) plus adb and other platform tools, and the system packages typically needed for Flutter CI (build-essential, curl, git, and others). Includes the android-wait-for-emulator helper script.
 
 | Tag | Example | Meaning |
 |-----|---------|---------|
-| `tools-<version>` | `tools-1.0.16261425` | Exact Android CLI version |
+| `tools-<version>` | `tools-1.1.17123800` | Exact Android CLI version |
 | `tools` | `tools` | Latest released Android CLI |
 
 ### build-tools
