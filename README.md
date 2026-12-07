@@ -1,62 +1,47 @@
 # Android SDK container images
 
-Docker base images for Flutter CI pipelines, providing the Android SDK layer that Flutter builds require. Three-layered images are built and tagged independently; each layer adds one SDK component on top of the previous one. Images are published to GHCR, Docker Hub, and Quay.io.
+Android SDK container images for Flutter CI pipelines, built on the official `debian:stable-slim` image. Comes as three layered images (`tools`, `build-tools` and the platform SDK), each adding one SDK component on top of the previous one, released independently whenever Google publishes a new version.
 
-## Images and tags
+## Images
 
-### `tools`: Android command-line tools
+### tools
 
-**Dockerfile:** `Dockerfile.tools`  
+**Dockerfile:** [`Dockerfile.tools`](Dockerfile.tools)\
 **Base:** `debian:stable-slim`
 
-Installs OpenJDK 21, the [Android CLI](https://developer.android.com/tools/agents/android-cli) (`android`, replacing the deprecated `sdkmanager`) plus `adb` and other platform tools, and supporting system packages (Ruby, `build-essential`, `curl`, `git`, etc.). Provides the `android-wait-for-emulator` helper script. All subsequent images build on top of this one.
+Installs OpenJDK 21, the [Android CLI](https://developer.android.com/tools/agents/android-cli) (`android`, replacing the deprecated `sdkmanager`) plus `adb` and other platform tools, and the system packages typically needed for Flutter CI (Ruby, `build-essential`, `curl`, `git` and others). Includes the `android-wait-for-emulator` helper script.
 
-The CLI is Google's standalone launcher at `/usr/local/bin/android`, not the apt package. The build runs `android update` and fails unless the result matches the requested version. The launcher belongs to the `android-sdk` user, so containers can also run `android update` themselves to get a newer CLI without a new image.
+The CLI is Google's standalone launcher at `/usr/local/bin/android`, owned by the `android-sdk` user, so containers can run `android update` themselves to get a newer CLI without a new image.
 
-| Tag | Example | Meaning |
-|-----|---------|---------|
-| `tools-<version>` | `tools-1.1.17123800` | Exact Android CLI version |
-| `tools` | `tools` | Latest release of Android CLI |
+```
+docker pull ghcr.io/its-me/android-sdk:tools
+```
 
----
+### build-tools
 
-### `build-tools`: Android build tools
+**Dockerfile:** [`Dockerfile.build-tools`](Dockerfile.build-tools)\
+**Base:** the `tools` image
 
-**Dockerfile:** `Dockerfile.build-tools`  
-**Base:** `tools`
+Adds the Android build tools (`aapt`, `d8`, `zipalign` and others) via `android sdk install`.
 
-Adds the Android build tools package (`aapt`, `d8`, `zipalign`, etc.) via `android sdk install`.
+```
+docker pull ghcr.io/its-me/android-sdk:build-tools
+```
 
-| Tag | Example | Meaning |
-|-----|---------|---------|
-| `build-tools-<version>` | `build-tools-37.0.0` | Exact build-tools version |
-| `build-tools-<version>-rc<n>` | `build-tools-37.0.0-rc1` | Release candidate |
-| `build-tools-<major-version>` | `build-tools-37` | Latest version of major release |
-| `build-tools` | `build-tools` | Latest release of build-tools |
+### platform
 
----
-
-### `<version>`: Android platform SDK
-
-**Dockerfile:** `Dockerfile`  
-**Base:** `build-tools`
+**Dockerfile:** [`Dockerfile`](Dockerfile)\
+**Base:** the `build-tools` image
 
 Adds the Android platform SDK for a specific API level via `android sdk install`.
 
-| Tag | Example | Meaning |
-|-----|---------|---------|
-| `<version>` | `37.0` | Exact platform version |
-| `<version>-ext<n>` | `35-ext14` | Extension release (version tag only) |
-| `<major-version>` | `37` | Latest version of major release |
-| `latest` | `latest` | Latest release of platform |
-
-Platform versions use either plain integers (`35`) or decimals (`36.1`, `37.0`). Decimal versions also receive a major tag (e.g. `37.0` → `37`). Extension releases only receive the version tag.
-
----
+```
+docker pull ghcr.io/its-me/android-sdk:latest
+```
 
 ## Usage
 
-These images provide the Android SDK layer required by Flutter. Use them as a base image and add Flutter on top:
+Use the image as a base and add Flutter on top:
 
 ```dockerfile
 FROM ghcr.io/its-me/android-sdk:latest
@@ -66,48 +51,58 @@ RUN wget -qO /tmp/flutter.tar.xz https://storage.googleapis.com/flutter_infra_re
 ENV PATH="/opt/flutter/bin:$PATH"
 ```
 
-Or reference the image directly in CI when Flutter is already installed in the runner:
+Or run a GitHub Actions job in it, pinned to a platform version for reproducible builds:
 
 ```yaml
 jobs:
   build:
     runs-on: ubuntu-latest
-    container: ghcr.io/its-me/android-sdk:latest
+    container: ghcr.io/its-me/android-sdk:37.0
 ```
 
-Pin to a specific platform version for reproducible builds:
+## Tags
 
-```yaml
-container: ghcr.io/its-me/android-sdk:37.0
-```
+Platform versions follow the upstream scheme: plain integers or decimals (`35`, `36.1`, `37.0`) for standard releases, and `<version>-ext<n>` for extension releases.
 
-If you only need build-tools without platform SDK, use `build-tools` image; for just the Android CLI and platform tools, use `tools`.
+| Tag | Description |
+|-----|-------------|
+| `latest` | Latest platform SDK release |
+| `<version>` | Specific platform SDK version (e.g. `37.0`) |
+| `<major version>` | Latest platform SDK of a major release (e.g. `37`) |
+| `<version>-ext<n>` | Platform SDK extension release (e.g. `35-ext14`) |
+| `build-tools` | Latest build-tools release |
+| `build-tools-<version>` | Specific build-tools version (e.g. `build-tools-37.0.0`) |
+| `build-tools-<version>-rc<n>` | Build-tools release candidate (e.g. `build-tools-37.0.0-rc1`) |
+| `build-tools-<major version>` | Latest build-tools of a major release (e.g. `build-tools-37`) |
+| `tools` | Latest Android CLI release |
+| `tools-<version>` | Specific Android CLI version (e.g. `tools-1.1.17123800`) |
 
----
+## Platforms
+
+`linux/amd64`
 
 ## Registries
 
-Images are mirrored to three registries under the same tag names:
+| Registry | Image |
+|----------|-------|
+| GitHub Container Registry | [`ghcr.io/its-me/android-sdk`](https://ghcr.io/its-me/android-sdk) |
+| Docker Hub | [`1tsme/android-sdk`](https://hub.docker.com/r/1tsme/android-sdk) |
+| Quay.io | [`quay.io/itsme/android-sdk`](https://quay.io/repository/itsme/android-sdk) |
 
-- [ghcr.io/its-me/android-sdk](https://ghcr.io/its-me/android-sdk)
-- [itsme/android-sdk](https://hub.docker.com/r/itsme/android-sdk)
-- [quay.io/itsme/android-sdk](https://quay.io/repository/itsme/android-sdk)
+## How it's built
 
-## Automated releases
+- Each image has a daily check that dispatches the release workflow for every new upstream version without a tag in this repository:
 
-Each image family has a daily check workflow that queries a Google-hosted package index for new versions. When a new version is found that has no corresponding git tag, the matching release workflow is triggered automatically.
+  | Workflow | Schedule (UTC) | Watches |
+  |----------|----------------|---------|
+  | `tools: check release` | 00:00 | [Android CLI `METADATA`](https://dl.google.com/android/cli/latest/linux_x86_64/METADATA) (the file `android update` checks) |
+  | `build-tools: check release` | 01:00 | [Android SDK repository XML](https://dl.google.com/android/repository/repository2-3.xml): `build-tools;<version>` |
+  | `platform: check release` | 02:00 | [Android SDK repository XML](https://dl.google.com/android/repository/repository2-3.xml): `platforms;android-<version>` |
 
-| Workflow | Schedule (UTC) | Watches |
-|----------|---------------|---------|
-| `tools: check release` | 00:00 daily | [Android CLI `METADATA`](https://dl.google.com/android/cli/latest/linux_x86_64/METADATA) (the file `android update` checks) |
-| `build-tools: check release` | 01:00 daily | [Android SDK repository XML](https://dl.google.com/android/repository/repository2-3.xml): `build-tools;<version>` |
-| `platform: check release` | 02:00 daily | [Android SDK repository XML](https://dl.google.com/android/repository/repository2-3.xml): `platforms;android-<version>` |
-
-Release workflows can also be triggered manually via `workflow_dispatch` with an explicit version input.
-
-The git tag (`tools-<version>`, `build-tools-<version>`, or `<version>` for platform) is created by the release workflow itself once the dispatched tier has been pushed to Docker Hub and Quay.io, for both scheduled and manual runs. A failed release leaves no tag, so the next daily check retries it.
-
-Since each higher tier builds `FROM` the previous tier's mutable tag, a release also cascades upward within the same workflow run: releasing `tools` also rebuilds the current `build-tools` version and the current `platform` version on top of it, and releasing `build-tools` also rebuilds the current `platform` version — so higher tiers always stay on the freshest base, even when their own upstream version hasn't changed. Only the current version of each tier is cascaded; older pinned version tags (e.g. `build-tools-36.0.0`) are immutable snapshots and are never rebuilt.
+- The release workflow can also be dispatched manually with an explicit version; it builds the image, pushes it to GHCR, then copies it to Docker Hub and Quay.io
+- The repository tag (`tools-<version>`, `build-tools-<version>`, or `<version>` for platform) is created once the release is published everywhere, so a failed release is retried by the next check
+- A release cascades upward in the same run: releasing `tools` also rebuilds the current `build-tools` and platform versions on top of it, and releasing `build-tools` also rebuilds the current platform version. Older pinned version tags are immutable and never rebuilt
+- The `tools` build runs `android update` and fails unless the installed CLI matches the requested version
 
 ## License
 
