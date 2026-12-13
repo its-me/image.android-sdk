@@ -2,7 +2,7 @@ name: "build-tools: check release"
 
 on:
   schedule:
-    - cron: '0 1 * * *'
+    - cron: '30 6 * * *'
   workflow_dispatch:
 
 jobs:
