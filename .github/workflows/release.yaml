@@ -76,8 +76,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: docker/build-push-action@v7
-        with:
+      - name: Build and push
+        id: build
+        continue-on-error: true
+        uses: docker/build-push-action@v7
+        with: &build-tools-build
           context: .
           file: Dockerfile.tools
           build-args: ANDROID_CLI_VERSION=${{ needs.resolve.outputs.version }}
@@ -85,6 +88,18 @@ jobs:
           tags: |
             ghcr.io/its-me/android-sdk:tools-${{ needs.resolve.outputs.version }}
             ghcr.io/its-me/android-sdk:tools
+
+      # A transient registry error (e.g. a GHCR auth timeout while resolving
+      # the base image) fails a build; retry it once after a short pause.
+      - name: Wait before retrying build and push
+        if: steps.build.outcome == 'failure'
+        run: sleep 30
+
+      - name: Build and push (retry)
+        id: build-retry
+        if: steps.build.outcome == 'failure'
+        uses: docker/build-push-action@v7
+        with: *build-tools-build
 
   push-tools-hub:
     name: "tools: Deploy to Docker Hub"
@@ -189,8 +204,11 @@ jobs:
           fi
           echo "major_tag=$major_tag" >> $GITHUB_OUTPUT
 
-      - uses: docker/build-push-action@v7
-        with:
+      - name: Build and push
+        id: build
+        continue-on-error: true
+        uses: docker/build-push-action@v7
+        with: &build-build-tools-build
           context: .
           file: Dockerfile.build-tools
           build-args: ANDROID_BUILD_TOOLS_VERSION=${{ needs.resolve-build-tools-version.outputs.version }}
@@ -199,6 +217,18 @@ jobs:
             ghcr.io/its-me/android-sdk:build-tools-${{ needs.resolve-build-tools-version.outputs.version }}
             ghcr.io/its-me/android-sdk:${{ steps.tags.outputs.major_tag }}
             ghcr.io/its-me/android-sdk:build-tools
+
+      # A transient registry error (e.g. a GHCR auth timeout while resolving
+      # the base image) fails a build; retry it once after a short pause.
+      - name: Wait before retrying build and push
+        if: steps.build.outcome == 'failure'
+        run: sleep 30
+
+      - name: Build and push (retry)
+        id: build-retry
+        if: steps.build.outcome == 'failure'
+        uses: docker/build-push-action@v7
+        with: *build-build-tools-build
 
   push-build-tools-hub:
     name: "build-tools: Deploy to Docker Hub"
@@ -307,13 +337,28 @@ jobs:
             echo "EOF"
           } >> $GITHUB_OUTPUT
 
-      - uses: docker/build-push-action@v7
-        with:
+      - name: Build and push
+        id: build
+        continue-on-error: true
+        uses: docker/build-push-action@v7
+        with: &build-platform-build
           context: .
           file: Dockerfile
           build-args: ANDROID_PLATFORM_VERSION=${{ needs.resolve-platform-version.outputs.version }}
           push: true
           tags: ${{ steps.tags.outputs.ghcr }}
+
+      # A transient registry error (e.g. a GHCR auth timeout while resolving
+      # the base image) fails a build; retry it once after a short pause.
+      - name: Wait before retrying build and push
+        if: steps.build.outcome == 'failure'
+        run: sleep 30
+
+      - name: Build and push (retry)
+        id: build-retry
+        if: steps.build.outcome == 'failure'
+        uses: docker/build-push-action@v7
+        with: *build-platform-build
 
   push-platform-hub:
     name: "platform: Deploy to Docker Hub"
